@@ -115,7 +115,8 @@ class PromotionImport implements ToModel, WithHeadingRow, WithBatchInserts, With
     public function rules(): array
     {
         return [
-            'payroll_number' => 'required|unique:staff_promotions,payroll_number|exists:employee_profiles,payroll_number',
+            // Only a still-pending record blocks a new upload; staff already posted (Done) or reverted can be promoted/converted again
+            'payroll_number' => ['required', Rule::unique('staff_promotions', 'payroll_number')->whereNull('status'), 'exists:employee_profiles,payroll_number'],
             'salary_structure'=>'required|exists:salary_structures,name',
             'grade_level'=>'required',
             'step'=>'required|integer|min:1',
@@ -136,7 +137,7 @@ class PromotionImport implements ToModel, WithHeadingRow, WithBatchInserts, With
     {
         return [
             'payroll_number.exists' => 'This payroll number does not exists in employees profile.',
-            'payroll_number.unique' => 'Staff with the same payroll number exists.',
+            'payroll_number.unique' => 'This staff already has a pending promotion/conversion record. Post or delete it first.',
             'salary_structure.exists'=>'this salary structure does not exists',
             'grade_level.required'=>'Grade level is required',
             'step.required'=>'Step is required',
