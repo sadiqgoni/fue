@@ -23,11 +23,22 @@ class SalaryTemplate implements ToModel, WithHeadingRow
     {
         $step = fn ($key) => $row[$key] ?? 0;
 
+        // Skip fully blank rows
+        if (!array_filter($row, fn ($v) => $v !== null && trim((string) $v) !== '')) {
+            return null;
+        }
+
+        // Accept "grade_level_from" or plain "grade_level" as the heading
+        $gradeLevel = $row['grade_level_from'] ?? $row['grade_level'] ?? null;
+        if ($gradeLevel === null || trim((string) $gradeLevel) === '') {
+            throw new \RuntimeException('Salary template upload failed: the file needs a "Grade Level From" column with a value in every row. Download the sample file and use its headings.');
+        }
+
         return new SalaryStructureTemplate([
             'salary_structure_id'=>$this->data,
-            'grade_level'=>$row['grade_level_from'],
+            'grade_level'=>trim((string) $gradeLevel),
             // 'grade_level_to'=>$row['grade_level_to'],
-            'no_of_grade_steps'=>$row['no_of_grade_steps'],
+            'no_of_grade_steps'=>$row['no_of_grade_steps'] ?? 0,
             'Step1'=>$step('step1'),
             'Step2'=>$step('step2'),
             'Step3'=>$step('step3'),
