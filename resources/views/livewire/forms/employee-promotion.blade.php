@@ -157,7 +157,7 @@
                 </tbody>
                 <tfoot>
                     <tr style="border: 0 !important;">
-                        @if($promotions->count() > 1)
+                        @if($promotions->count() > 0)
                             <td colspan="9" style="border: 0 !important;"><Button wire:click.prevent="clear_record()"
                                     class="btn btn-danger float-right">Clear Record</Button></td>
 
@@ -183,13 +183,12 @@
 
                     @foreach($ledger_fails as $ledger)
                         @php
-                            $emp = \App\Models\EmployeeProfile::find($ledger['id']);
-                            $ss = \App\Models\SalaryStructure::find($ledger['ss'])
+                            $emp = !empty($ledger['id']) ? \App\Models\EmployeeProfile::find($ledger['id']) : null;
                         @endphp
                         <tr>
-                            <td>{{$emp->payroll_number}}</td>
-                            <td>{{$emp->full_name}}</td>
-                            <td>{{$ss->name}} grade {{$ledger['l']}} is not define in salary template</td>
+                            <td>{{$emp->payroll_number ?? $ledger['payroll_number'] ?? ''}}</td>
+                            <td>{{$emp->full_name ?? ''}}</td>
+                            <td>{{$ledger['reason'] ?? 'Unknown error'}}</td>
                         </tr>
                     @endforeach
 
