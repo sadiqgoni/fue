@@ -219,7 +219,11 @@ class EmployeePromotion extends Component
         $this->ledger_fails = array();
 
         foreach ($promotions as $promotion) {
+          try {
             $employee = \App\Models\EmployeeProfile::where('payroll_number', $promotion->payroll_number)->first();
+            if (is_null($employee)) {
+                $this->ledger_fails[] = ['ss' => $promotion->salary_structure, 'l' => $promotion->level, 'id' => null, 'payroll_number' => $promotion->payroll_number, 'reason' => 'Payroll number not found in employee profiles'];
+            }
             //           $employeevv=\App\Models\EmployeeProfile::where('payroll_number',"SSE/CA/PF/014")->first();
             if (!is_null($employee)) {
 
@@ -231,6 +235,10 @@ class EmployeePromotion extends Component
 
                 if (!empty($salary) && StaffPromotion::where('payroll_number', $employee->payroll_number)->whereNull('status')->exists()) {
                     $annual_salary = $salary["Step" . $promotion->step];
+                    if (empty($annual_salary) || (float) $annual_salary <= 0) {
+                        $this->ledger_fails[] = ['ss' => $promotion->salary_structure, 'l' => $promotion->level, 'id' => $employee->id, 'reason' => "Step {$promotion->step} has no salary in the salary template"];
+                        continue;
+                    }
 
                     $basic_salary = round($annual_salary / 12, 2);
 
@@ -363,16 +371,16 @@ class EmployeePromotion extends Component
                         $promotion->status = 1;
                         $promotion->save();
                         $posted++;
-                        $this->alert('success', 'Record have been successfully posted to ledger');
-
+                    } else {
+                        $this->ledger_fails[] = ['ss' => $promotion->salary_structure, 'l' => $promotion->level, 'id' => $employee->id, 'reason' => 'Staff has no salary record (salary update) in the ledger'];
                     }
                 } else {
-                    $this->alert('warning', 'Unable to post to ledger because grade level is not defined in salary template', ['timer' => 9000]);
                     if ($promotion->status == null) {
                         $data = [
                             'ss' => $promotion->salary_structure,
                             'l' => $promotion->level,
                             'id' => $employee->id,
+                            'reason' => 'Grade level is not defined in the salary template',
                         ];
                         array_push($this->ledger_fails, $data);
                     }
@@ -381,6 +389,16 @@ class EmployeePromotion extends Component
                 }
 
             }
+          } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Promotion posting failed for ' . $promotion->payroll_number . ': ' . $e->getMessage());
+            $this->ledger_fails[] = ['ss' => $promotion->salary_structure, 'l' => $promotion->level, 'id' => $employee->id ?? null, 'payroll_number' => $promotion->payroll_number, 'reason' => 'Error: ' . $e->getMessage()];
+          }
+        }
+        if ($posted > 0) {
+            $this->alert('success', "$posted record(s) successfully posted to ledger");
+        }
+        if (!empty($this->ledger_fails)) {
+            $this->alert('warning', count($this->ledger_fails) . ' record(s) could not be posted and are still pending. See the list below for the reasons.', ['timer' => 9000]);
         }
         $user = Auth::user();
         $log = new ActivityLog();
@@ -537,8 +555,15 @@ class EmployeePromotion extends Component
     }
     public function clearAll()
     {
-        StaffPromotion::query()->truncate();
-        $this->alert('success', 'Record have been cleared successfully');
+        try {
+            // delete() instead of truncate(): truncate fails/commits implicitly on MySQL and can be blocked by privileges
+            $count = StaffPromotion::query()->delete();
+            $this->resetPage();
+            $this->alert('success', "$count record(s) cleared successfully");
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Promotion clear failed: ' . $e->getMessage());
+            $this->alert('error', 'Could not clear records: ' . $e->getMessage(), ['timer' => 9000]);
+        }
     }
 
 
